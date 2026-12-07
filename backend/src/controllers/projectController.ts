@@ -3,15 +3,19 @@ import { db } from '../db';
 
 export const getProjects = async (req: Request, res: Response) => {
     try {
-        console.log('получение проектов');
-        
         const projects = await db.all(`
-            SELECT p.*, u.username as creatorName 
+            SELECT 
+                p.id,
+                p.name,
+                p.description,
+                p."createdBy",
+                p."createdAt",
+                u.username AS "creatorName"
             FROM projects p
-            LEFT JOIN users u ON p.createdBy = u.id
-            ORDER BY p.createdAt DESC
+            LEFT JOIN users u ON p."createdBy" = u.id
+            ORDER BY p."createdAt" DESC
         `);
-        
+
         res.json(projects);
     } catch (error) {
         console.error('ошибка получения проектов:', error);
@@ -24,27 +28,35 @@ export const createProject = async (req: Request, res: Response) => {
         const { name, description } = req.body;
         const userId = (req as any).user.id;
 
-        console.log('проверка прав:', { userId, isAdmin: (req as any).user.isAdmin });
-        
-        console.log('создание проекта:', { name, description, userId });
-
-        if (!name) {
+        if (!name || !name.trim()) {
             return res.status(400).json({ error: 'название проекта обязательно' });
         }
 
         const result = await db.run(
-            'INSERT INTO projects (name, description, createdBy) VALUES (?, ?, ?)',
-            [name, description || '', userId]
+            `INSERT INTO projects (name, description, "createdBy") VALUES (?, ?, ?)`,
+            [name.trim(), description || '', userId]
+        );
+
+        const projectId = result.lastID;
+
+        await db.run(
+            `INSERT INTO project_members ("projectId", "userId") VALUES (?, ?) ON CONFLICT DO NOTHING`,
+            [projectId, userId]
         );
 
         const project = await db.get(`
-            SELECT p.*, u.username as creatorName 
+            SELECT 
+                p.id,
+                p.name,
+                p.description,
+                p."createdBy",
+                p."createdAt",
+                u.username AS "creatorName"
             FROM projects p
-            LEFT JOIN users u ON p.createdBy = u.id
+            LEFT JOIN users u ON p."createdBy" = u.id
             WHERE p.id = ?
-        `, [result.lastID]);
+        `, [projectId]);
 
-        console.log('проект создан:', project);
         res.status(201).json(project);
     } catch (error) {
         console.error('ошибка создания проекта:', error);

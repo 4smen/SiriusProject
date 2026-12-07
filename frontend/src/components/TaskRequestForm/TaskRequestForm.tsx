@@ -43,10 +43,6 @@ const TaskRequestForm: React.FC = () => {
     const validate = (): boolean => {
         const newErrors: Record<string, string> = {};
 
-        if (!formData.projectId) {
-            newErrors.projectId = 'выберите проект';
-        }
-
         if (!formData.title.trim()) {
             newErrors.title = 'введите название задачи';
         } else if (formData.title.length < 3) {
@@ -88,7 +84,7 @@ const TaskRequestForm: React.FC = () => {
                 : undefined;
 
             await dispatch(createTaskRequest({
-                projectId: parseInt(formData.projectId),
+                projectId: formData.projectId ? parseInt(formData.projectId, 10) : null,
                 title: formData.title,
                 description: formData.description,
                 deadline: deadlineISO
@@ -177,14 +173,13 @@ const TaskRequestForm: React.FC = () => {
                 <form onSubmit={handleSubmit}>
                     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                         <FormControl fullWidth error={!!errors.projectId}>
-                            <InputLabel>проект</InputLabel>
+                            <InputLabel>проект (необязательно)</InputLabel>
                             <Select
                                 name="projectId"
                                 value={formData.projectId}
-                                label="проект"
+                                label="проект (необязательно)"
                                 onChange={handleSelectChange}
                                 disabled={loading || projectsLoading}
-                                required
                             >
                                 {projects.map((project) => (
                                     <MenuItem key={project.id} value={project.id.toString()}>

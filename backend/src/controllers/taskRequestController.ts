@@ -6,28 +6,26 @@ export const createTaskRequest = async (req: Request, res: Response) => {
         const { projectId, title, description, deadline } = req.body;
         const userId = (req as any).user.id;
 
-        console.log('создание запроса:', { projectId, title, description, deadline, userId });
-
-        if (!projectId || !title || !description) {
-            return res.status(400).json({ error: 'все поля обязательны' });
+        if (!title || !description) {
+            return res.status(400).json({ error: 'название и описание обязательны' });
         }
 
+        const parsedProjectId = projectId ? Number(projectId) : null;
+
         const result = await db.run(
-            `INSERT INTO task_requests 
-             (userId, projectId, title, description, deadline, status) 
+            `INSERT INTO tasks ("userId", "projectId", title, description, deadline, status)
              VALUES (?, ?, ?, ?, ?, 'pending')`,
-            [userId, projectId, title, description, deadline || null]
+            [userId, parsedProjectId, title, description, deadline || null]
         );
 
         const request = await db.get(`
-            SELECT tr.*, u.username, u.email, p.name as projectName 
-            FROM task_requests tr
-            JOIN users u ON tr.userId = u.id
-            JOIN projects p ON tr.projectId = p.id
-            WHERE tr.id = ?
+            SELECT t.*, u.username, u.email AS "userEmail", p.name AS "projectName"
+            FROM tasks t
+            JOIN users u ON t."userId" = u.id
+            LEFT JOIN projects p ON t."projectId" = p.id
+            WHERE t.id = ?
         `, [result.lastID]);
 
-        console.log('запрос создан:', request);
         res.status(201).json(request);
     } catch (error) {
         console.error('ошибка создания запроса:', error);
@@ -37,18 +35,14 @@ export const createTaskRequest = async (req: Request, res: Response) => {
 
 export const getPendingRequests = async (req: Request, res: Response) => {
     try {
-        console.log('получение ожидающих запросов');
-        
         const requests = await db.all(`
-            SELECT tr.*, u.username, u.email, p.name as projectName 
-            FROM task_requests tr
-            JOIN users u ON tr.userId = u.id
-            JOIN projects p ON tr.projectId = p.id
-            WHERE tr.status = 'pending'
-            ORDER BY tr.createdAt DESC
+            SELECT t.*, u.username, u.email AS "userEmail", p.name AS "projectName"
+            FROM tasks t
+            JOIN users u ON t."userId" = u.id
+            LEFT JOIN projects p ON t."projectId" = p.id
+            WHERE t.status = 'pending'
+            ORDER BY t."createdAt" DESC
         `);
-        
-        console.log(`найдено запросов: ${requests.length}`);
         res.json(requests);
     } catch (error) {
         console.error('ошибка получения запросов:', error);
@@ -58,57 +52,32 @@ export const getPendingRequests = async (req: Request, res: Response) => {
 
 export const approveRequest = async (req: Request, res: Response) => {
     try {
-        const requestId = parseInt(req.params.id);
+        const taskId = parseInt(req.params.id, 10);
         const { deadline } = req.body;
         const adminId = (req as any).user.id;
 
-        console.log('утверждение запроса:', requestId, 'дедлайн:', deadline);
-
-        const request = await db.get(
-            'SELECT * FROM task_requests WHERE id = ?',
-            [requestId]
-        );
-
-        if (!request) {
-            return res.status(404).json({ error: 'запрос не найден' });
-        }
+        const task = await db.get(`SELECT * FROM tasks WHERE id = ?`, [taskId]);
+        if (!task) return res.status(404).json({ error: 'запрос не найден' });
 
         const now = new Date().toISOString();
-
-        const taskDeadline = deadline || request.deadline;
-
-        const taskResult = await db.run(
-            `INSERT INTO tasks 
-             (userId, projectId, title, description, deadline, createdAt, requestId) 
-             VALUES (?, ?, ?, ?, ?, ?, ?)`,
-            [
-                request.userId, 
-                request.projectId, 
-                request.title, 
-                request.description, 
-                taskDeadline,
-                now, 
-                requestId
-            ]
-        );
+        const taskDeadline = deadline || task.deadline;
 
         await db.run(
-            `UPDATE task_requests 
-             SET status = 'approved', reviewedAt = ?, reviewedBy = ? 
+            `UPDATE tasks
+             SET status = 'in_progress', deadline = ?, "reviewedAt" = ?, "reviewedBy" = ?, "updatedAt" = ?
              WHERE id = ?`,
-            [now, adminId, requestId]
+            [taskDeadline, now, adminId, now, taskId]
         );
 
-        const task = await db.get(`
-            SELECT t.*, u.username, p.name as projectName 
+        const updatedTask = await db.get(`
+            SELECT t.*, u.username, p.name AS "projectName"
             FROM tasks t
-            JOIN users u ON t.userId = u.id
-            JOIN projects p ON t.projectId = p.id
+            JOIN users u ON t."userId" = u.id
+            LEFT JOIN projects p ON t."projectId" = p.id
             WHERE t.id = ?
-        `, [taskResult.lastID]);
+        `, [taskId]);
 
-        console.log('задача создана из запроса с дедлайном:', taskDeadline);
-        res.json({ message: 'запрос утверждён', task });
+        res.json({ message: 'запрос утверждён', task: updatedTask });
     } catch (error) {
         console.error('ошибка утверждения запроса:', error);
         res.status(500).json({ error: 'внутренняя ошибка сервера' });
@@ -117,19 +86,17 @@ export const approveRequest = async (req: Request, res: Response) => {
 
 export const rejectRequest = async (req: Request, res: Response) => {
     try {
-        const requestId = parseInt(req.params.id);
+        const taskId = parseInt(req.params.id, 10);
         const adminId = (req as any).user.id;
-
-        console.log('отклонение запроса:', requestId);
+        const now = new Date().toISOString();
 
         await db.run(
-            `UPDATE task_requests 
-             SET status = 'rejected', reviewedAt = ?, reviewedBy = ? 
+            `UPDATE tasks
+             SET status = 'rejected', "reviewedAt" = ?, "reviewedBy" = ?, "updatedAt" = ?
              WHERE id = ?`,
-            [new Date().toISOString(), adminId, requestId]
+            [now, adminId, now, taskId]
         );
 
-        console.log('запрос отклонён');
         res.json({ message: 'запрос отклонён' });
     } catch (error) {
         console.error('ошибка отклонения запроса:', error);

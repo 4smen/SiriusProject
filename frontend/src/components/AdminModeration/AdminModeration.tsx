@@ -219,7 +219,7 @@ const AdminModeration: React.FC = () => {
                         
                                         <Box display="flex" alignItems="center" gap={1} mb={1}>
                                             <Typography variant="body2" color="primary">
-                                                {request.projectName}
+                                                {request.projectName || 'Без проекта'}
                                             </Typography>
                                         </Box>
 

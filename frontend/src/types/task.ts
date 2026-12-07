@@ -18,7 +18,7 @@ export interface Project {
 export interface TaskRequest {
     id: number;
     userId: number;
-    projectId: number;
+    projectId: number | null;
     title: string;
     description: string;
     deadline: string | null;
@@ -35,7 +35,7 @@ export interface TaskRequest {
 export interface Task {
     id: number;
     userId: number;
-    projectId: number;
+    projectId: number | null;
     title: string;
     description: string;
     deadline: string | null;
@@ -59,7 +59,7 @@ export interface AuthState {
 }
 
 export interface TaskRequestCreateDTO {
-    projectId: number;
+    projectId: number | null;
     title: string;
     description: string;
     deadline?: string;
