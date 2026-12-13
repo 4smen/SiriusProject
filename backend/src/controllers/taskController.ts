@@ -1,6 +1,5 @@
 ﻿import { Request, Response } from 'express';
 import { db } from '../db';
-import { aiService } from '../services/aiService';
 
 const TASK_SELECT = `
     SELECT
@@ -140,9 +139,6 @@ export const updateTask = async (req: Request, res: Response) => {
 
         const updatedTask = await db.get(`${TASK_SELECT} WHERE t.id = ?`, [taskId]);
 
-        if (isCompleted && task.status !== 'completed') {
-            aiService.checkCompletedTask(taskId).catch(err => console.error('ошибка проверки аномалии:', err));
-        }
 
         res.json(updatedTask);
     } catch (error) {

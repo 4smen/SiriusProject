@@ -1,13 +1,15 @@
 ﻿import express from 'express';
 import cors from 'cors';
+import { PORT, ALLOWED_ORIGINS } from './config';
 import { initDB } from './db';
 import routes from './routes';
 
 const app = express();
-const PORT = process.env.PORT || 5001;
+
+app.set('trust proxy', 1);
 
 app.use(cors({
-    origin: ['http://localhost:3000', 'http://localhost:5173'],
+    origin: ALLOWED_ORIGINS,
     credentials: true
 }));
 app.use(express.json());
@@ -20,7 +22,6 @@ app.get('/health', (req, res) => {
 });
 
 app.use('*', (req, res) => {
-    console.log('404 для пути:', req.originalUrl);
     res.status(404).json({ error: 'маршрут не найден' });
 });
 
@@ -29,17 +30,13 @@ app.use((err: any, req: any, res: any, next: any) => {
     res.status(500).json({ error: 'внутренняя ошибка сервера' });
 });
 
-initDB().then(() => {
-    app.listen(PORT, () => {
-        console.log(`сервер запущен на порту ${PORT}`);
-        console.log(`API доступно по адресу http://localhost:${PORT}/api`);
-        console.log(`маршруты:`);
-        console.log(`   - POST /api/auth/login`);
-        console.log(`   - GET  /api/tasks`);
-        console.log(`   - GET  /api/projects`);
-        console.log(`   - POST /api/projects`);
-        console.log(`   - GET  /api/task-requests/pending`);
+initDB()
+    .then(() => {
+        app.listen(PORT, () => {
+            console.log(`сервер запущен на порту ${PORT}`);
+        });
+    })
+    .catch((error) => {
+        console.error('ошибка инициализации БД:', error);
+        process.exit(1);
     });
-}).catch(error => {
-    console.error('❌ ошибка инициализации БД:', error);
-});

@@ -18,21 +18,32 @@ const convertPlaceholders = (sql: string): string => {
 };
 
 export const initDB = async () => {
-    const dbUrl = new URL(process.env.DATABASE_URL!);
-    const dbName = dbUrl.pathname.slice(1);
+    if (!process.env.DATABASE_URL) throw new Error('Не задан DATABASE_URL');
 
-    dbUrl.pathname = '/postgres';
-    const adminClient = new Client({ connectionString: dbUrl.toString() });
-    await adminClient.connect();
-    const res = await adminClient.query(`SELECT 1 FROM pg_database WHERE datname = $1`, [dbName]);
-    if (res.rowCount === 0) {
-        await adminClient.query(`CREATE DATABASE "${dbName}"`);
-        console.log(`База данных "${dbName}" создана`);
+    if (process.env.AUTO_CREATE_DB !== 'false') {
+        try {
+            const dbUrl = new URL(process.env.DATABASE_URL);
+            const dbName = dbUrl.pathname.slice(1);
+            dbUrl.pathname = '/postgres';
+            const adminClient = new Client({
+                connectionString: dbUrl.toString(),
+                ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : undefined
+            });
+            await adminClient.connect();
+            const res = await adminClient.query(`SELECT 1 FROM pg_database WHERE datname = $1`, [dbName]);
+            if (res.rowCount === 0) {
+                await adminClient.query(`CREATE DATABASE "${dbName}"`);
+                console.log(`База данных "${dbName}" создана`);
+            }
+            await adminClient.end();
+        } catch (e) {
+            console.warn('Пропускаю автосоздание базы:', (e as Error).message);
+        }
     }
-    await adminClient.end();
 
     pool = new Pool({
-        connectionString: process.env.DATABASE_URL
+        connectionString: process.env.DATABASE_URL,
+        ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : undefined
     });
 
     db = {

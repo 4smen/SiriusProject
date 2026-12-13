@@ -10,67 +10,32 @@ import {
     Box, 
     Paper, 
     Typography, 
-    IconButton, 
-    Badge,
-    List,
     Button,
     Chip,
     Alert,
     Snackbar,
     CircularProgress,
-    Tooltip,
-    Fade,
-    Divider,
     Card,
     CardContent,
     CardActions,
     TextField
 } from '@mui/material';
 import {
-    Close as CloseIcon,
     CheckCircle as CheckCircleIcon,
     Cancel as CancelIcon,
-    Refresh as RefreshIcon,
     Person as PersonIcon,
-    AdminPanelSettings as AdminIcon,
     Assignment as TaskIcon,
-    Folder as FolderIcon,
     CalendarToday as CalendarIcon
 } from '@mui/icons-material';
-import { styled, keyframes } from '@mui/material/styles';
-
-const pulseAnimation = keyframes`
-  0% {
-    transform: scale(1);
-    box-shadow: 0 0 0 0 rgba(244, 67, 54, 0.7);
-  }
-  70% {
-    transform: scale(1.1);
-    box-shadow: 0 0 0 15px rgba(244, 67, 54, 0);
-  }
-  100% {
-    transform: scale(1);
-    box-shadow: 0 0 0 0 rgba(244, 67, 54, 0);
-  }
-`;
-
-const PulsingBadge = styled(Badge)(({ theme }) => ({
-    '& .MuiBadge-badge': {
-        animation: `${pulseAnimation} 1.5s infinite`,
-        fontSize: '1rem',
-        height: 24,
-        minWidth: 24,
-    },
-}));
 
 const AdminModeration: React.FC = () => {
     const dispatch = useDispatch<AppDispatch>();
-    const [isOpen, setIsOpen] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [snackbarOpen, setSnackbarOpen] = useState(false);
     const [snackbarMessage, setSnackbarMessage] = useState('');
 
+    const [editingDeadline, setEditingDeadline] = useState<{ [key: number]: string }>({});
     const { user } = useSelector((state: RootState) => state.auth);
     const { pendingRequests, loading: requestsLoading } = useSelector((state: RootState) => state.taskRequests);
 
@@ -133,24 +98,8 @@ const AdminModeration: React.FC = () => {
         }
     };
 
-    const [editingDeadline, setEditingDeadline] = useState<{ [key: number]: string }>({});
-
     const handleDeadlineChange = (requestId: number, value: string) => {
         setEditingDeadline(prev => ({ ...prev, [requestId]: value }));
-    };
-
-    const handleApproveWithDeadline = async (requestId: number) => {
-        setLoading(true);
-        try {
-            const deadline = editingDeadline[requestId];
-            await dispatch(approveRequest({ id: requestId, deadline })).unwrap();
-            setSnackbarMessage('запрос утверждён, задача создана');
-            setSnackbarOpen(true);
-        } catch (err: any) {
-            setError('ошибка при утверждении запроса');
-        } finally {
-            setLoading(false);
-        }
     };
 
     if (!user?.isAdmin) {
@@ -159,22 +108,7 @@ const AdminModeration: React.FC = () => {
 
     return (
         <>
-            (
-                <Paper
-                    elevation={6}
-                    sx={{
-                        position: 'fixed',
-                        bottom: 24,
-                        right: 24,
-                        width: 500,
-                        maxHeight: 700,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        zIndex: 1300,
-                        borderRadius: 2,
-                        overflow: 'hidden',
-                    }}
-                >
+            <Paper elevation={2} sx={{ display: 'flex', flexDirection: 'column', borderRadius: 2, overflow: 'hidden' }}>
                     <Box sx={{ p: 2, bgcolor: 'primary.main', color: 'white' }}>
                         <Box display="flex" alignItems="center" justifyContent="space-between">
                             <Box display="flex" alignItems="center" gap={1}>
@@ -185,13 +119,6 @@ const AdminModeration: React.FC = () => {
                                     size="small"
                                     sx={{ bgcolor: 'rgba(255,255,255,0.2)', color: 'white' }}
                                 />
-                            </Box>
-                            <Box display="flex" gap={1}>
-                                <Tooltip title="закрыть">
-                                    <IconButton size="small" sx={{ color: 'white' }} onClick={() => setIsOpen(false)}>
-                                        <CloseIcon />
-                                    </IconButton>
-                                </Tooltip>
                             </Box>
                         </Box>
                     </Box>
@@ -304,7 +231,6 @@ const AdminModeration: React.FC = () => {
                         )}
                     </Box>
                 </Paper>
-            )
 
             <Snackbar
                 open={snackbarOpen}
