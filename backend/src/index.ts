@@ -1,6 +1,6 @@
 ﻿import express from 'express';
 import cors from 'cors';
-import { PORT, ALLOWED_ORIGINS } from './config';
+import { PORT, isOriginAllowed } from './config';
 import { initDB } from './db';
 import routes from './routes';
 
@@ -9,7 +9,11 @@ const app = express();
 app.set('trust proxy', 1);
 
 app.use(cors({
-    origin: ALLOWED_ORIGINS,
+    origin: (origin, callback) => {
+        if (!origin || isOriginAllowed(origin)) return callback(null, true);
+        console.warn('CORS: отклонён источник', origin);
+        callback(null, false);
+    },
     credentials: true
 }));
 app.use(express.json());

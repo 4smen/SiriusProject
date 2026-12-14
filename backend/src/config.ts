@@ -19,3 +19,11 @@ export const ALLOWED_ORIGINS: string[] = [
         .map((s) => s.trim().replace(/\/$/, ''))
         .filter(Boolean)
 ];
+
+const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const originPatterns = ALLOWED_ORIGINS.map(
+    (o) => new RegExp('^' + o.split('*').map(escapeRegex).join('[a-z0-9-]+') + '$', 'i')
+);
+
+export const isOriginAllowed = (origin: string): boolean =>
+    originPatterns.some((re) => re.test(origin));
