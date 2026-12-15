@@ -43,7 +43,11 @@ export const initDB = async () => {
 
     pool = new Pool({
         connectionString: process.env.DATABASE_URL,
-        ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : undefined
+        ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : undefined,
+        max: 3,
+        idleTimeoutMillis: 30000,
+        connectionTimeoutMillis: 15000,
+        keepAlive: true
     });
 
     db = {
