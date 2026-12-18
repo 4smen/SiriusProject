@@ -1,5 +1,6 @@
 {
   "name": "task-manager-backend",
+  "homepage": "https://4smen.github.io/SiriusProject",
   "version": "1.0.0",
   "main": "dist/index.js",
   "scripts": {
