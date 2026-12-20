@@ -281,22 +281,8 @@ const BoardPage: React.FC = () => {
                                 sx={{
                                     overflowX: 'auto',
                                     overflowY: 'hidden',
-                                    mb: 1.5,
-                                    height: 16,
-                                    '&::-webkit-scrollbar': {
-                                        height: 10
-                                    },
-                                    '&::-webkit-scrollbar-track': {
-                                        bgcolor: 'grey.200',
-                                        borderRadius: 5
-                                    },
-                                    '&::-webkit-scrollbar-thumb': {
-                                        bgcolor: 'grey.400',
-                                        borderRadius: 5,
-                                        '&:hover': {
-                                            bgcolor: 'grey.500'
-                                        }
-                                    }
+                                    mb: 1,
+                                    height: 17
                                 }}
                             >
                                 <Box sx={{ width: contentWidth, height: 1 }} />
