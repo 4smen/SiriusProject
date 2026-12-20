@@ -51,24 +51,32 @@ const Pagination: React.FC = () => {
     };
 
     return (
-        <Box sx={{
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-            mt: 4,
-            mb: 2
-        }}>
+        <Box
+            sx={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                justifyContent: 'center',
+                alignItems: 'center',
+                gap: 1,
+                mt: 4,
+                mb: 2,
+                px: 1
+            }}
+        >
             <Button
                 onClick={() => handlePageChange(page - 1)}
                 disabled={page === 1}
                 startIcon={<ChevronLeft />}
                 variant="outlined"
                 size="small"
+                sx={{ minWidth: { xs: 'auto', sm: 90 } }}
             >
-                Назад
+                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+                    Назад
+                </Box>
             </Button>
 
-            <Box sx={{ mx: 2, display: 'flex', alignItems: 'center' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
                 {renderPageNumbers()}
             </Box>
 
@@ -78,11 +86,18 @@ const Pagination: React.FC = () => {
                 endIcon={<ChevronRight />}
                 variant="outlined"
                 size="small"
+                sx={{ minWidth: { xs: 'auto', sm: 90 } }}
             >
-                Вперед
+                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+                    Вперед
+                </Box>
             </Button>
 
-            <Typography variant="body2" color="text.secondary" sx={{ ml: 2 }}>
+            <Typography
+                variant="body2"
+                color="text.secondary"
+                sx={{ width: { xs: '100%', sm: 'auto' }, textAlign: 'center', ml: { sm: 2 } }}
+            >
                 Страница {page} из {totalPages}
             </Typography>
         </Box>

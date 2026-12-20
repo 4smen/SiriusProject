@@ -107,9 +107,16 @@ const TaskItem: React.FC<TaskItemProps> = ({ task }) => {
                         />
                     )}
 
-                    <Box flex={1}>
+                    <Box flex={1} sx={{ minWidth: 0 }}>
                         <Box display="flex" alignItems="center" gap={1} mb={1} flexWrap="wrap">
-                            <Typography variant="h6">
+                            <Typography 
+                                variant="h6"
+                                sx={{
+                                    overflowWrap: 'anywhere',
+                                    wordBreak: 'break-word',
+                                    fontSize: { xs: '1rem', sm: '1.25rem' }
+                                }}
+                            >
                                 {task.title}
                             </Typography>
                             {task.isEdited && (
@@ -200,6 +207,8 @@ const TaskItem: React.FC<TaskItemProps> = ({ task }) => {
                                     color="text.secondary"
                                     sx={{
                                         whiteSpace: 'pre-wrap',
+                                        overflowWrap: 'anywhere',
+                                        wordBreak: 'break-word',
                                         ...(!expanded && {
                                             overflow: 'hidden',
                                             textOverflow: 'ellipsis',
