@@ -56,6 +56,7 @@ export const taskRequestsAPI = {
 export const tasksAPI = {
     getAll: (params?: any) => api.get('/tasks', { params }),
     update: (id: number, updates: any) => api.patch(`/tasks/${id}`, updates),
+    delete: (id: number) => api.delete(`/tasks/${id}`),
     getStats: () => api.get('/tasks/stats')
 };
 

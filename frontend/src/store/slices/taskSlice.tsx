@@ -62,6 +62,18 @@ export const updateTask = createAsyncThunk(
     }
 );
 
+export const deleteTask = createAsyncThunk(
+    'tasks/deleteTask',
+    async (id: number, { rejectWithValue }) => {
+        try {
+            await tasksAPI.delete(id);
+            return id;
+        } catch (error: any) {
+            return rejectWithValue(error.response?.data?.error || 'ошибка удаления задачи');
+        }
+    }
+);
+
 const tasksSlice = createSlice({
     name: 'tasks',
     initialState,
@@ -97,6 +109,10 @@ const tasksSlice = createSlice({
                 if (index !== -1) {
                     state.tasks[index] = action.payload;
                 }
+            })
+            .addCase(deleteTask.fulfilled, (state, action) => {
+                state.tasks = state.tasks.filter(t => t.id !== action.payload);
+                state.pagination.total = Math.max(0, state.pagination.total - 1);
             });
     }
 });

@@ -190,6 +190,32 @@ export const updateTask = async (req: Request, res: Response) => {
     }
 };
 
+export const deleteTask = async (req: Request, res: Response) => {
+    try {
+        const admin = currentUser(req);
+        const taskId = parseId(req.params.id);
+        if (!taskId) return res.status(400).json({ error: 'некорректный id задачи' });
+
+        const task = await db.get(
+            `SELECT t.id, p."createdBy" AS "projectOwner"
+             FROM tasks t
+             LEFT JOIN projects p ON p.id = t."projectId"
+             WHERE t.id = ?`,
+            [taskId]
+        );
+
+        if (!task || task.projectOwner !== admin.id) {
+            return res.status(404).json({ error: 'задача не найдена' });
+        }
+
+        await db.run(`DELETE FROM tasks WHERE id = ?`, [taskId]);
+        res.json({ message: 'задача удалена', id: taskId });
+    } catch (error) {
+        console.error('ошибка удаления задачи:', error);
+        res.status(500).json({ error: 'внутренняя ошибка сервера' });
+    }
+};
+
 export const getStats = async (req: Request, res: Response) => {
     try {
         const user = currentUser(req);

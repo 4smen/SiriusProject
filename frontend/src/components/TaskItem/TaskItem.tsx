@@ -1,6 +1,6 @@
 ﻿import React, { useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { updateTask } from '../../store/slices/taskSlice';
+import { deleteTask, updateTask } from '../../store/slices/taskSlice';
 import { AppDispatch, RootState } from '../../store';
 import { Task } from '../../types/task';
 import {
@@ -24,7 +24,8 @@ import {
     Folder as FolderIcon,
     ExpandMore as ExpandMoreIcon,
     CalendarToday as CalendarIcon,
-    Warning as WarningIcon
+    Warning as WarningIcon,
+    Delete as DeleteIcon
 } from '@mui/icons-material';
 
 interface TaskItemProps {
@@ -54,6 +55,12 @@ const TaskItem: React.FC<TaskItemProps> = ({ task }) => {
         setEditing(true);
         setEditedText(task.description);
         setEditedDeadline(task.deadline ? task.deadline.split('T')[0] : '');
+    };
+
+    const handleDelete = async () => {
+        if (!isAdmin) return;
+        if (!window.confirm('Удалить эту задачу?')) return;
+        await dispatch(deleteTask(task.id));
     };
 
     const handleSave = async () => {
@@ -247,6 +254,12 @@ const TaskItem: React.FC<TaskItemProps> = ({ task }) => {
                                 {canEdit && !editing && (
                                     <IconButton size="small" onClick={handleEdit}>
                                         <EditIcon fontSize="small" />
+                                    </IconButton>
+                                )}
+
+                                {isAdmin && !editing && (
+                                    <IconButton size="small" onClick={handleDelete} color="error">
+                                        <DeleteIcon fontSize="small" />
                                     </IconButton>
                                 )}
 
