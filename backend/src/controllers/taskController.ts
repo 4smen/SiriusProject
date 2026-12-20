@@ -1,5 +1,6 @@
 ﻿import { Request, Response } from 'express';
 import { db } from '../db';
+import { canViewProject, currentUser, getOwnedProject, parseId, projectScope, taskScope } from '../access';
 
 const TASK_SELECT = `
     SELECT
@@ -16,8 +17,9 @@ const TASK_SELECT = `
 
 export const getTasks = async (req: Request, res: Response) => {
     try {
-        const page = parseInt(req.query.page as string, 10) || 1;
-        const limit = parseInt(req.query.limit as string, 10) || 10;
+        const user = currentUser(req);
+        const page = Math.max(1, parseInt(req.query.page as string, 10) || 1);
+        const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string, 10) || 10));
         const sortField = (req.query.sortField as string) || 'createdAt';
         const sortOrder = (req.query.sortOrder as string) || 'DESC';
         const offset = (page - 1) * limit;
@@ -31,17 +33,21 @@ export const getTasks = async (req: Request, res: Response) => {
         const orderByExpr = sortMap[sortField] || 't."createdAt"';
         const order = sortOrder.toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
 
+        const scope = taskScope(user, 't');
+
         const totalResult = await db.get(
-            `SELECT COUNT(*)::int AS count FROM tasks WHERE status IN ('in_progress', 'completed')`
+            `SELECT COUNT(*)::int AS count FROM tasks t
+             WHERE t.status IN ('in_progress', 'completed') AND ${scope.sql}`,
+            scope.params
         );
         const total = totalResult.count;
 
         const tasks = await db.all(`
             ${TASK_SELECT}
-            WHERE t.status IN ('in_progress', 'completed')
-            ORDER BY ${orderByExpr} ${order}
+            WHERE t.status IN ('in_progress', 'completed') AND ${scope.sql}
+            ORDER BY ${orderByExpr} ${order}, t.id DESC
             LIMIT ? OFFSET ?
-        `, [limit, offset]);
+        `, [...scope.params, limit, offset]);
 
         res.json({
             data: tasks,
@@ -55,7 +61,7 @@ export const getTasks = async (req: Request, res: Response) => {
 
 export const getUserTasks = async (req: Request, res: Response) => {
     try {
-        const userId = (req as any).user.id;
+        const userId = currentUser(req).id;
         const tasks = await db.all(`
             ${TASK_SELECT}
             WHERE t."userId" = ?
@@ -70,8 +76,17 @@ export const getUserTasks = async (req: Request, res: Response) => {
 
 export const getTaskById = async (req: Request, res: Response) => {
     try {
-        const task = await db.get(`${TASK_SELECT} WHERE t.id = ?`, [parseInt(req.params.id, 10)]);
+        const user = currentUser(req);
+        const taskId = parseId(req.params.id);
+        if (!taskId) return res.status(400).json({ error: 'некорректный id задачи' });
+
+        const task = await db.get(`${TASK_SELECT} WHERE t.id = ?`, [taskId]);
         if (!task) return res.status(404).json({ error: 'задача не найдена' });
+
+        const allowed =
+            task.userId === user.id || (task.projectId && (await canViewProject(user, task.projectId)));
+        if (!allowed) return res.status(404).json({ error: 'задача не найдена' });
+
         res.json(task);
     } catch (error) {
         console.error('ошибка получения задачи:', error);
@@ -81,16 +96,26 @@ export const getTaskById = async (req: Request, res: Response) => {
 
 export const createTask = async (req: Request, res: Response) => {
     try {
+        const admin = currentUser(req);
         const { userId, projectId, title, description } = req.body;
-        if (!userId || !title || !description) {
-            return res.status(400).json({ error: 'userId, title и description обязательны' });
+        if (!userId || !projectId || !title || !description) {
+            return res.status(400).json({ error: 'userId, projectId, title и description обязательны' });
         }
+
+        const project = await getOwnedProject(admin.id, Number(projectId));
+        if (!project) return res.status(404).json({ error: 'проект не найден' });
+
+        const member = await db.get(
+            `SELECT 1 AS ok FROM project_members WHERE "projectId" = ? AND "userId" = ?`,
+            [project.id, Number(userId)]
+        );
+        if (!member) return res.status(400).json({ error: 'пользователь не состоит в этом проекте' });
 
         const now = new Date().toISOString();
         const result = await db.run(
             `INSERT INTO tasks ("userId", "projectId", title, description, status, "createdAt", "updatedAt")
              VALUES (?, ?, ?, ?, 'in_progress', ?, ?)`,
-            [userId, projectId || null, title, description, now, now]
+            [Number(userId), project.id, title, description, now, now]
         );
 
         const task = await db.get(`${TASK_SELECT} WHERE t.id = ?`, [result.lastID]);
@@ -103,11 +128,31 @@ export const createTask = async (req: Request, res: Response) => {
 
 export const updateTask = async (req: Request, res: Response) => {
     try {
-        const taskId = parseInt(req.params.id, 10);
+        const admin = currentUser(req);
+        const taskId = parseId(req.params.id);
+        if (!taskId) return res.status(400).json({ error: 'некорректный id задачи' });
         const { isCompleted, description, text, deadline } = req.body;
 
-        const task = await db.get(`SELECT * FROM tasks WHERE id = ?`, [taskId]);
-        if (!task) return res.status(404).json({ error: 'задача не найдена' });
+        const task = await db.get(
+            `SELECT t.*, p."createdBy" AS "projectOwner"
+             FROM tasks t
+             LEFT JOIN projects p ON p.id = t."projectId"
+             WHERE t.id = ?`,
+            [taskId]
+        );
+        if (!task || task.projectOwner !== admin.id) {
+            return res.status(404).json({ error: 'задача не найдена' });
+        }
+        if (task.status !== 'in_progress' && task.status !== 'completed') {
+            return res.status(400).json({ error: 'задача ещё не принята в работу' });
+        }
+
+        if (deadline !== undefined && deadline !== null) {
+            if (isNaN(Date.parse(deadline))) return res.status(400).json({ error: 'некорректная дата' });
+            if (task.startDate && new Date(deadline) < new Date(task.startDate)) {
+                return res.status(400).json({ error: 'дедлайн не может быть раньше начала работы' });
+            }
+        }
 
         const now = new Date().toISOString();
         const updates: string[] = [];
@@ -138,8 +183,6 @@ export const updateTask = async (req: Request, res: Response) => {
         await db.run(`UPDATE tasks SET ${updates.join(', ')} WHERE id = ?`, values);
 
         const updatedTask = await db.get(`${TASK_SELECT} WHERE t.id = ?`, [taskId]);
-
-
         res.json(updatedTask);
     } catch (error) {
         console.error('ошибка обновления задачи:', error);
@@ -149,15 +192,29 @@ export const updateTask = async (req: Request, res: Response) => {
 
 export const getStats = async (req: Request, res: Response) => {
     try {
+        const user = currentUser(req);
+        const tScope = taskScope(user, 't');
+        const pScope = projectScope(user, 'p');
+
         const stats = await db.get(`
             SELECT
                 COUNT(*)::int AS total,
-                SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END)::int AS completed,
-                SUM(CASE WHEN "updatedAt" > "createdAt" THEN 1 ELSE 0 END)::int AS edited
-            FROM tasks
-        `);
-        const projectsCount = await db.get(`SELECT COUNT(*)::int AS count FROM projects`);
-        const usersCount = await db.get(`SELECT COUNT(*)::int AS count FROM users`);
+                COALESCE(SUM(CASE WHEN t.status = 'completed' THEN 1 ELSE 0 END), 0)::int AS completed,
+                COALESCE(SUM(CASE WHEN t."updatedAt" > t."createdAt" THEN 1 ELSE 0 END), 0)::int AS edited
+            FROM tasks t
+            WHERE ${tScope.sql}
+        `, tScope.params);
+
+        const projectsCount = await db.get(
+            `SELECT COUNT(*)::int AS count FROM projects p WHERE ${pScope.sql}`,
+            pScope.params
+        );
+        const usersCount = await db.get(`
+            SELECT COUNT(DISTINCT pm."userId")::int AS count
+            FROM project_members pm
+            JOIN projects p ON p.id = pm."projectId"
+            WHERE ${pScope.sql}
+        `, pScope.params);
 
         res.json({
             tasks: stats,

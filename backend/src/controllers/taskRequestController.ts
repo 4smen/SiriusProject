@@ -1,31 +1,41 @@
 import { Request, Response } from 'express';
 import { db } from '../db';
+import { canViewProject, currentUser, parseId } from '../access';
+
+const REQUEST_SELECT = `
+    SELECT t.*, u.username, u.email AS "userEmail", p.name AS "projectName"
+    FROM tasks t
+    JOIN users u ON t."userId" = u.id
+    LEFT JOIN projects p ON t."projectId" = p.id
+`;
 
 export const createTaskRequest = async (req: Request, res: Response) => {
     try {
+        const user = currentUser(req);
         const { projectId, title, description, deadline } = req.body;
-        const userId = (req as any).user.id;
 
         if (!title || !description) {
             return res.status(400).json({ error: 'название и описание обязательны' });
         }
 
-        const parsedProjectId = projectId ? Number(projectId) : null;
+        const parsedProjectId = parseId(projectId);
+        if (!parsedProjectId) {
+            return res.status(400).json({ error: 'выберите проект' });
+        }
+        if (!(await canViewProject(user, parsedProjectId))) {
+            return res.status(403).json({ error: 'вы не состоите в этом проекте' });
+        }
+        if (deadline && isNaN(Date.parse(deadline))) {
+            return res.status(400).json({ error: 'некорректная дата' });
+        }
 
         const result = await db.run(
             `INSERT INTO tasks ("userId", "projectId", title, description, deadline, status)
              VALUES (?, ?, ?, ?, ?, 'pending')`,
-            [userId, parsedProjectId, title, description, deadline || null]
+            [user.id, parsedProjectId, title, description, deadline || null]
         );
 
-        const request = await db.get(`
-            SELECT t.*, u.username, u.email AS "userEmail", p.name AS "projectName"
-            FROM tasks t
-            JOIN users u ON t."userId" = u.id
-            LEFT JOIN projects p ON t."projectId" = p.id
-            WHERE t.id = ?
-        `, [result.lastID]);
-
+        const request = await db.get(`${REQUEST_SELECT} WHERE t.id = ?`, [result.lastID]);
         res.status(201).json(request);
     } catch (error) {
         console.error('ошибка создания запроса:', error);
@@ -35,14 +45,15 @@ export const createTaskRequest = async (req: Request, res: Response) => {
 
 export const getPendingRequests = async (req: Request, res: Response) => {
     try {
+        const admin = currentUser(req);
         const requests = await db.all(`
             SELECT t.*, u.username, u.email AS "userEmail", p.name AS "projectName"
             FROM tasks t
-            JOIN users u ON t."userId" = u.id
-            LEFT JOIN projects p ON t."projectId" = p.id
-            WHERE t.status = 'pending'
+            JOIN users u    ON t."userId" = u.id
+            JOIN projects p ON t."projectId" = p.id
+            WHERE t.status = 'pending' AND p."createdBy" = ?
             ORDER BY t."createdAt" DESC
-        `);
+        `, [admin.id]);
         res.json(requests);
     } catch (error) {
         console.error('ошибка получения запросов:', error);
@@ -50,14 +61,33 @@ export const getPendingRequests = async (req: Request, res: Response) => {
     }
 };
 
+const findReviewable = async (adminId: number, taskId: number) => {
+    const task = await db.get(
+        `SELECT t.*, p."createdBy" AS "projectOwner"
+         FROM tasks t
+         LEFT JOIN projects p ON p.id = t."projectId"
+         WHERE t.id = ?`,
+        [taskId]
+    );
+    if (!task || task.projectOwner !== adminId) return { error: { code: 404, message: 'запрос не найден' } };
+    if (task.status !== 'pending') return { error: { code: 409, message: 'запрос уже рассмотрен' } };
+    return { task };
+};
+
 export const approveRequest = async (req: Request, res: Response) => {
     try {
-        const taskId = parseInt(req.params.id, 10);
+        const admin = currentUser(req);
+        const taskId = parseId(req.params.id);
+        if (!taskId) return res.status(400).json({ error: 'некорректный id' });
         const { deadline } = req.body;
-        const adminId = (req as any).user.id;
 
-        const task = await db.get(`SELECT * FROM tasks WHERE id = ?`, [taskId]);
-        if (!task) return res.status(404).json({ error: 'запрос не найден' });
+        const found = await findReviewable(admin.id, taskId);
+        if (found.error) return res.status(found.error.code).json({ error: found.error.message });
+        const task = found.task;
+
+        if (deadline && isNaN(Date.parse(deadline))) {
+            return res.status(400).json({ error: 'некорректная дата' });
+        }
 
         const now = new Date().toISOString();
         const taskDeadline = deadline || task.deadline;
@@ -66,17 +96,10 @@ export const approveRequest = async (req: Request, res: Response) => {
             `UPDATE tasks
              SET status = 'in_progress', deadline = ?, "reviewedAt" = ?, "reviewedBy" = ?, "updatedAt" = ?
              WHERE id = ?`,
-            [taskDeadline, now, adminId, now, taskId]
+            [taskDeadline, now, admin.id, now, taskId]
         );
 
-        const updatedTask = await db.get(`
-            SELECT t.*, u.username, p.name AS "projectName"
-            FROM tasks t
-            JOIN users u ON t."userId" = u.id
-            LEFT JOIN projects p ON t."projectId" = p.id
-            WHERE t.id = ?
-        `, [taskId]);
-
+        const updatedTask = await db.get(`${REQUEST_SELECT} WHERE t.id = ?`, [taskId]);
         res.json({ message: 'запрос утверждён', task: updatedTask });
     } catch (error) {
         console.error('ошибка утверждения запроса:', error);
@@ -86,15 +109,19 @@ export const approveRequest = async (req: Request, res: Response) => {
 
 export const rejectRequest = async (req: Request, res: Response) => {
     try {
-        const taskId = parseInt(req.params.id, 10);
-        const adminId = (req as any).user.id;
-        const now = new Date().toISOString();
+        const admin = currentUser(req);
+        const taskId = parseId(req.params.id);
+        if (!taskId) return res.status(400).json({ error: 'некорректный id' });
 
+        const found = await findReviewable(admin.id, taskId);
+        if (found.error) return res.status(found.error.code).json({ error: found.error.message });
+
+        const now = new Date().toISOString();
         await db.run(
             `UPDATE tasks
              SET status = 'rejected', "reviewedAt" = ?, "reviewedBy" = ?, "updatedAt" = ?
              WHERE id = ?`,
-            [now, adminId, now, taskId]
+            [now, admin.id, now, taskId]
         );
 
         res.json({ message: 'запрос отклонён' });

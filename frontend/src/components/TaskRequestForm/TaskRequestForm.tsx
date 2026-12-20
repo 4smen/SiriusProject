@@ -43,6 +43,10 @@ const TaskRequestForm: React.FC = () => {
     const validate = (): boolean => {
         const newErrors: Record<string, string> = {};
 
+        if (!formData.projectId) {
+            newErrors.projectId = 'выберите проект';
+        }
+
         if (!formData.title.trim()) {
             newErrors.title = 'введите название задачи';
         } else if (formData.title.length < 3) {
@@ -84,7 +88,7 @@ const TaskRequestForm: React.FC = () => {
                 : undefined;
 
             await dispatch(createTaskRequest({
-                projectId: formData.projectId ? parseInt(formData.projectId, 10) : null,
+                projectId: parseInt(formData.projectId, 10),
                 title: formData.title,
                 description: formData.description,
                 deadline: deadlineISO
@@ -170,14 +174,22 @@ const TaskRequestForm: React.FC = () => {
                     </Alert>
                 )}
 
+                {!projectsLoading && projects.length === 0 && (
+                    <Alert severity="info" sx={{ mb: 2 }}>
+                        {user.isAdmin
+                            ? 'сначала создайте проект: форма выше'
+                            : 'вас пока не добавили ни в один проект. Попросите администратора вашей группы добавить вас по логину'}
+                    </Alert>
+                )}
+
                 <form onSubmit={handleSubmit}>
                     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                         <FormControl fullWidth error={!!errors.projectId}>
-                            <InputLabel>проект (необязательно)</InputLabel>
+                            <InputLabel>проект</InputLabel>
                             <Select
                                 name="projectId"
                                 value={formData.projectId}
-                                label="проект (необязательно)"
+                                label="проект"
                                 onChange={handleSelectChange}
                                 disabled={loading || projectsLoading}
                             >
@@ -222,7 +234,7 @@ const TaskRequestForm: React.FC = () => {
                         <Button
                             type="submit"
                             variant="contained"
-                            disabled={loading}
+                            disabled={loading || projects.length === 0}
                             startIcon={loading ? <CircularProgress size={20} /> : <AddIcon />}
                             size="large"
                             sx={{ mt: 2 }}

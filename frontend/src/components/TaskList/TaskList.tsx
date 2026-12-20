@@ -36,12 +36,12 @@ const TaskList: React.FC = () => {
     return (
         <Container maxWidth="md">
             <Box sx={{ my: 4 }}>
-                <Box display="flex" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={2} mb={3}>
+                <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
                     <Typography variant="h5" component="h1">
                         список задач ({pagination.total})
                     </Typography>
 
-                    <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 200 } }}>
+                    <FormControl size="small" sx={{ minWidth: 200 }}>
                         <InputLabel>сортировка</InputLabel>
                         <Select
                             value={`${filters.sortField}-${filters.sortOrder}`}
@@ -72,11 +72,13 @@ const TaskList: React.FC = () => {
                     </Alert>
                 ) : (
                     <>
+                        <Pagination placement="top" />
+
                         {tasks.map((task) => (
                             <TaskItem key={task.id} task={task} />
                         ))}
 
-                        <Pagination />
+                        <Pagination placement="bottom" />
                     </>
                 )}
             </Box>

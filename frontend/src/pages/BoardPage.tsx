@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import {
@@ -24,6 +24,7 @@ import {
 } from '@mui/icons-material';
 import { RootState } from '../store';
 import api from '../services/api';
+import ProjectMembers from '../components/ProjectMembers/ProjectMembers';
 import { BoardColumn, BoardTask, ProjectBoard } from '../types/board';
 
 const formatDate = (iso: string) =>
@@ -171,6 +172,34 @@ const BoardPage: React.FC = () => {
         };
     }, [projectId]);
 
+    // верхний ползунок горизонтальной прокрутки, синхронизированный с доской
+    const topScrollRef = useRef<HTMLDivElement>(null);
+    const boardRef = useRef<HTMLDivElement>(null);
+    const [contentWidth, setContentWidth] = useState(0);
+
+    useEffect(() => {
+        const el = boardRef.current;
+        if (!el) return;
+        const update = () => setContentWidth(el.scrollWidth);
+        update();
+        const observer = new ResizeObserver(update);
+        observer.observe(el);
+        Array.from(el.children).forEach((child) => observer.observe(child));
+        return () => observer.disconnect();
+    }, [board]);
+
+    const handleTopScroll = () => {
+        const top = topScrollRef.current;
+        const bottom = boardRef.current;
+        if (top && bottom && bottom.scrollLeft !== top.scrollLeft) bottom.scrollLeft = top.scrollLeft;
+    };
+
+    const handleBoardScroll = () => {
+        const top = topScrollRef.current;
+        const bottom = boardRef.current;
+        if (top && bottom && top.scrollLeft !== bottom.scrollLeft) top.scrollLeft = bottom.scrollLeft;
+    };
+
     if (!user) return <Navigate to="/" replace />;
 
     const handleChange = (e: SelectChangeEvent<number | string>) => {
@@ -201,7 +230,17 @@ const BoardPage: React.FC = () => {
                 </FormControl>
             </Box>
 
-            {!projectId && (
+            {projects.length === 0 && (
+                <Paper sx={{ p: 4, textAlign: 'center', mb: 2 }}>
+                    <Typography color="text.secondary">
+                        {user.isAdmin
+                            ? 'у вас пока нет проектов: создайте первый на странице «новая задача»'
+                            : 'вас пока не добавили ни в один проект: попросите администратора группы добавить вас по логину'}
+                    </Typography>
+                </Paper>
+            )}
+
+            {!projectId && projects.length > 0 && (
                 <Paper sx={{ p: 4, textAlign: 'center' }}>
                     <Typography color="text.secondary">
                         выберите проект, чтобы увидеть доску: колонки — участники, под каждым его задачи
@@ -225,16 +264,34 @@ const BoardPage: React.FC = () => {
                         </Typography>
                     )}
 
+                    <ProjectMembers
+                        projectId={board.project.id}
+                        canManage={user.isAdmin && board.project.createdBy === user.id}
+                    />
+
                     {board.columns.length === 0 ? (
                         <Paper sx={{ p: 4, textAlign: 'center' }}>
                             <Typography color="text.secondary">в проекте пока нет задач в работе или выполненных</Typography>
                         </Paper>
                     ) : (
-                        <Box sx={{ display: 'flex', gap: 2, overflowX: 'auto', alignItems: 'flex-start', pb: 2 }}>
-                            {board.columns.map((col) => (
-                                <Column key={col.user.id} column={col} />
-                            ))}
-                        </Box>
+                        <>
+                            <Box
+                                ref={topScrollRef}
+                                onScroll={handleTopScroll}
+                                sx={{ overflowX: 'auto', overflowY: 'hidden', mb: 1 }}
+                            >
+                                <Box sx={{ width: contentWidth, height: 1 }} />
+                            </Box>
+                            <Box
+                                ref={boardRef}
+                                onScroll={handleBoardScroll}
+                                sx={{ display: 'flex', gap: 2, overflowX: 'auto', alignItems: 'flex-start', pb: 2 }}
+                            >
+                                {board.columns.map((col) => (
+                                    <Column key={col.user.id} column={col} />
+                                ))}
+                            </Box>
+                        </>
                     )}
                 </>
             )}

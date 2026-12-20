@@ -17,13 +17,16 @@ router.post('/register', async (req, res) => {
         const existing = await db.get('SELECT id FROM users WHERE username = ? OR email = ?', [username, email]);
         if (existing) return res.status(400).json({ error: 'пользователь с таким логином или email уже существует' });
 
+        // администратор группы: создаёт проекты, добавляет участников, принимает задачи только в своих проектах
+        const role = req.body.role === 'admin' || req.body.isAdmin === true ? 'admin' : 'user';
+
         const hashedPassword = await bcrypt.hash(password, 10);
         const result = await db.run(
-            `INSERT INTO users (username, "passwordHash", email, role) VALUES (?, ?, ?, 'user')`,
-            [username, hashedPassword, email]
+            `INSERT INTO users (username, "passwordHash", email, role) VALUES (?, ?, ?, ?)`,
+            [username, hashedPassword, email, role]
         );
 
-        const token = jwt.sign({ userId: result.lastID, isAdmin: false }, JWT_SECRET, { expiresIn: '24h' });
+        const token = jwt.sign({ userId: result.lastID, isAdmin: role === 'admin' }, JWT_SECRET, { expiresIn: '24h' });
         const user = await db.get(
             `SELECT id, username, email, role, "createdAt" FROM users WHERE id = ?`,
             [result.lastID]

@@ -15,6 +15,6 @@ export interface BoardColumn {
 }
 
 export interface ProjectBoard {
-    project: { id: number; name: string; description: string };
+    project: { id: number; name: string; description: string; createdBy: number };
     columns: BoardColumn[];
 }

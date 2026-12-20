@@ -5,7 +5,11 @@ import { AppDispatch, RootState } from '../../store';
 import { Box, Button, Typography } from '@mui/material';
 import { ChevronLeft, ChevronRight } from '@mui/icons-material';
 
-const Pagination: React.FC = () => {
+interface PaginationProps {
+    placement?: 'top' | 'bottom';
+}
+
+const Pagination: React.FC<PaginationProps> = ({ placement = 'bottom' }) => {
     const dispatch = useDispatch<AppDispatch>();
     const { pagination } = useSelector((state: RootState) => state.tasks);
     const { page, totalPages } = pagination;
@@ -51,32 +55,24 @@ const Pagination: React.FC = () => {
     };
 
     return (
-        <Box
-            sx={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                justifyContent: 'center',
-                alignItems: 'center',
-                gap: 1,
-                mt: 4,
-                mb: 2,
-                px: 1
-            }}
-        >
+        <Box sx={{
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            mt: placement === 'top' ? 0 : 4,
+            mb: 2
+        }}>
             <Button
                 onClick={() => handlePageChange(page - 1)}
                 disabled={page === 1}
                 startIcon={<ChevronLeft />}
                 variant="outlined"
                 size="small"
-                sx={{ minWidth: { xs: 'auto', sm: 90 } }}
             >
-                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
-                    Назад
-                </Box>
+                Назад
             </Button>
 
-            <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
+            <Box sx={{ mx: 2, display: 'flex', alignItems: 'center' }}>
                 {renderPageNumbers()}
             </Box>
 
@@ -86,18 +82,11 @@ const Pagination: React.FC = () => {
                 endIcon={<ChevronRight />}
                 variant="outlined"
                 size="small"
-                sx={{ minWidth: { xs: 'auto', sm: 90 } }}
             >
-                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
-                    Вперед
-                </Box>
+                Вперед
             </Button>
 
-            <Typography
-                variant="body2"
-                color="text.secondary"
-                sx={{ width: { xs: '100%', sm: 'auto' }, textAlign: 'center', ml: { sm: 2 } }}
-            >
+            <Typography variant="body2" color="text.secondary" sx={{ ml: 2 }}>
                 Страница {page} из {totalPages}
             </Typography>
         </Box>

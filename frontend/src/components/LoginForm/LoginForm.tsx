@@ -2,6 +2,7 @@
 import { useDispatch, useSelector } from 'react-redux';
 import { login, register, logout } from '../../store/slices/authSlice';
 import { AppDispatch, RootState } from '../../store';
+import { RegisterCredentials } from '../../types/task';
 import {
     Box,
     Button,
@@ -16,7 +17,10 @@ import {
     CircularProgress,
     Avatar,
     Tab,
-    Tabs
+    Tabs,
+    Checkbox,
+    FormControlLabel,
+    FormHelperText
 } from '@mui/material';
 import {
     Login as LoginIcon,
@@ -56,6 +60,7 @@ const LoginForm: React.FC = () => {
     const [regPassword, setRegPassword] = useState('');
     const [regEmail, setRegEmail] = useState('');
     const [regConfirmPassword, setRegConfirmPassword] = useState('');
+    const [regIsAdmin, setRegIsAdmin] = useState(false);
     const [regError, setRegError] = useState<string | null>(null);
 
     const handleTabChange = (event: React.SyntheticEvent, newValue: number) => {
@@ -92,8 +97,9 @@ const LoginForm: React.FC = () => {
         const result = await dispatch(register({ 
             username: regUsername, 
             password: regPassword,
-            email: regEmail 
-        }));
+            email: regEmail,
+            isAdmin: regIsAdmin
+        } as RegisterCredentials));
 
         if (register.fulfilled.match(result)) {
             handleClose();
@@ -113,6 +119,7 @@ const LoginForm: React.FC = () => {
         setRegPassword('');
         setRegEmail('');
         setRegConfirmPassword('');
+        setRegIsAdmin(false);
         setRegError(null);
     };
 
@@ -275,7 +282,23 @@ const LoginForm: React.FC = () => {
                                         ? 'пароли не совпадают' 
                                         : ''
                                 }
+                                sx={{ mb: 1 }}
                             />
+
+                            <FormControlLabel
+                                control={
+                                    <Checkbox
+                                        checked={regIsAdmin}
+                                        onChange={(e) => setRegIsAdmin(e.target.checked)}
+                                        disabled={isLoading}
+                                    />
+                                }
+                                label="я администратор группы"
+                            />
+                            <FormHelperText sx={{ mt: -0.5, ml: 4 }}>
+                                администратор создаёт проекты, добавляет в них участников и принимает их задачи;
+                                видит только свои проекты
+                            </FormHelperText>
 
                             <DialogActions sx={{ px: 0, pt: 2 }}>
                                 <Button onClick={handleClose} disabled={isLoading}>
